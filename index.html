@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Glow Glider - Free HTML5 Game</title>
+  <meta name="description" content="Play Glow Glider - Tap to navigate a neon bird through glowing cityscapes and rack up combo multipliers.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0a0010">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Glow Glider - Neon Phase Rush">
+  <meta property="og:description" content="Play Glow Glider - Tap to navigate a neon bird through glowing cityscapes and rack up combo multipliers.">
+  <meta property="og:url" content="https://balinti.github.io/glow-glider/">
+  <meta property="og:image" content="https://balinti.github.io/glow-glider/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Glow Glider - Neon Phase Rush">
+  <meta name="twitter:description" content="Play Glow Glider - Tap to navigate a neon bird through glowing cityscapes and rack up combo multipliers.">
+  <meta name="twitter:image" content="https://balinti.github.io/glow-glider/og-image.jpg">
+
+  <link rel="canonical" href="https://balinti.github.io/glow-glider/">
+
+  <!-- AdSense -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4099346100621490" crossorigin="anonymous"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      overflow-x: hidden;
+      color: #ccc;
+    }
+
+    #wrap {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      /* height is set by JS to maintain aspect */
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    #gc {
+      display: block;
+      position: absolute;
+      top: 0; left: 0;
+      /* canvas CSS size set by JS */
+    }
+
+    #below {
+      width: 100%;
+      max-width: 420px;
+      padding: 12px 16px 64px;
+    }
+
+    details {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 13px;
+      color: #aaa;
+      letter-spacing: 0.03em;
+      list-style: none;
+      outline: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before { content: '▶ '; font-size: 10px; }
+    details[open] summary::before { content: '▼ '; }
+    details p, details ul {
+      font-size: 12px;
+      color: #888;
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+    details ul { padding-left: 16px; }
+    details li { margin-top: 4px; }
+    details h3 { font-size: 13px; color: #bbb; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="gc"></canvas>
+</div>
+
+<div id="below">
+  <details>
+    <summary>About &amp; How to Play — Glow Glider: Neon Phase Rush</summary>
+    <p>
+      <strong>Glow Glider</strong> is a free browser-based hyper-casual game where you pilot a neon glider
+      through an endless glowing cityscape at breakneck speed. The twist? Your ship exists across
+      two dimensional phases — <em>Front</em> (cyan) and <em>Back</em> (magenta). Obstacles occupy
+      one or both lanes, and only by phasing at the right moment can you slip through unscathed.
+    </p>
+    <h3>How to Play</h3>
+    <ul>
+      <li><strong>Tap / Click / Space / Enter</strong> — Phase your glider between front and back lanes.</li>
+      <li>Obstacles with a <em>solid glow</em> are lane-specific; ghosted obstacles block both lanes.</li>
+      <li>Fly close to obstacles without hitting them to score <strong>Near-Miss bonuses</strong> and fill your Charge meter.</li>
+      <li>Fill the meter completely to trigger <strong>RUSH MODE</strong> — a 2.6-second burst of hyper-speed and bonus points!</li>
+      <li>The game accelerates over time — patterns get denser and deadlier the longer you survive.</li>
+    </ul>
+    <h3>Tips</h3>
+    <ul>
+      <li>Watch obstacle colors: cyan = front only, magenta = back only, yellow = both lanes — dodge carefully!</li>
+      <li>String near-misses together to charge RUSH faster and maximize your multiplier window.</li>
+      <li>Your high score is saved automatically in your browser.</li>
+    </ul>
+    <p style="margin-top:8px">Play daily to climb your personal best. No install needed — works on any modern browser, desktop or mobile.</p>
+  </details>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  GLOW GLIDER: NEON PHASE RUSH
+//  Single-file Canvas 2D game — vanilla ES6
+// ─────────────────────────────────────────────────
+
+(function() {
+'use strict';
+
+// ── Constants ──────────────────────────────────────
+const VW = 420, VH = 750;
+const HS_KEY = 'gg_neon_highscore_v1';
+const BAND_Y = VH * 0.52;
+const LANE_OFFSET = [0, -18];          // front=0, back=-18
+const PLAYER_X = 110;
+const PLAYER_R = 10;
+const PHASE_COOLDOWN = 0.12;
+const TRAIL_LEN = 6;
+
+// Obstacle sizes [w, h]
+const OB_SIZES = {
+  beam:  [22, 120],
+  frame: [34, 160],
+  wall:  [26, 220]
+};
+
+// ── State vars ─────────────────────────────────────
+let state = 'start';     // 'start' | 'playing' | 'gameover'
+let score = 0;
+let bestScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10);
+let tAlive = 0;          // seconds alive this run
+
+// Player
+let player = {};
+let trail = [];
+
+// Obstacles
+let obstacles = [];
+let spawnTimer = 0;
+let staggerPending = null;  // {delay, lane}
+
+// Charge / Rush
+let charge = 0;
+let rushing = false;
+let rushTimer = 0;
+const RUSH_DURATION = 2.6;
+
+// Shake
+let shakeAmp = 0;
+let shakeX = 0, shakeY = 0;
+
+// Particles
+let particles = [];
+
+// Color cycling
+let baseHue = 0;
+
+// Input flags
+let tapQueued = false;
+let lastTapTime = 0;
+
+// ── Canvas / DPR setup ─────────────────────────────
+const wrap = document.getElementById('wrap');
+const canvas = document.getElementById('gc');
+const ctx = canvas.getContext('2d');
+let DPR = 1, scale = 1;
+let cssW = VW, cssH = VH;
+
+function resize() {
+  const wrapW = Math.min(window.innerWidth, 420);
+  // Allow full viewport height minus ~70px for below section
+  const availH = window.innerHeight - 0;
+  const wrapH = Math.min(availH, 750);
+
+  scale = Math.min(wrapW / VW, wrapH / VH);
+  cssW = VW * scale;
+  cssH = VH * scale;
+
+  wrap.style.width  = cssW + 'px';
+  wrap.style.height = cssH + 'px';
+
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.width  = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+  canvas.width  = Math.floor(cssW * DPR);
+  canvas.height = Math.floor(cssH * DPR);
+}
+
+// ── Difficulty formulas ───────────────────────────
+function speed(t)  { return 220 + 2.2 * t + 18 * Math.floor(t / 8); }
+function spawnI(t) { return Math.max(0.48, Math.min(1.05, 1.05 - 0.0065 * t)); }
+function pBoth(t)  { return Math.max(0.06, Math.min(0.22, 0.06 + 0.0025 * t)); }
+function pStagger(t){ return Math.max(0.00, Math.min(0.28, 0.0030 * Math.max(0, t - 20))); }
+function nearT(t)  { return Math.max(10, 18 - 0.12 * t); }
+
+// ── Reset / Init ──────────────────────────────────
+function initPlayer() {
+  player = {
+    x: PLAYER_X,
+    y: BAND_Y + LANE_OFFSET[0],
+    lane: 0,        // 0=front, 1=back
+    phaseCd: 0,
+    nearLock: 0
+  };
+  trail = [];
+}
+
+function startGame() {
+  score = 0;
+  tAlive = 0;
+  obstacles = [];
+  particles = [];
+  spawnTimer = 0;
+  staggerPending = null;
+  charge = 0;
+  rushing = false;
+  rushTimer = 0;
+  shakeAmp = 0;
+  shakeX = 0; shakeY = 0;
+  baseHue = 0;
+  initPlayer();
+  state = 'playing';
+}
+
+// ── Lane colors ───────────────────────────────────
+function laneHue(lane) {
+  if (lane === 0) return (baseHue + 190) % 360;  // front = cyan
+  if (lane === 1) return (baseHue + 320) % 360;  // back = magenta
+  return (baseHue + 60) % 360;                    // both = yellow-green
+}
+
+function laneColor(lane, a) {
+  return `hsla(${laneHue(lane)},90%,65%,${a})`;
+}
+
+// ── Input ─────────────────────────────────────────
+function handleInput() {
+  const now = performance.now();
+  if (now - lastTapTime < 80) return; // debounce
+  lastTapTime = now;
+  tapQueued = true;
+}
+
+document.addEventListener('pointerdown', handleInput);
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    handleInput();
+  }
+});
+
+// ── Obstacle spawning ─────────────────────────────
+let lastSpawnedLane = 0;  // for alternation
+
+function spawnObstacle(forceLane) {
+  const t = tAlive;
+  const kinds = ['beam', 'frame', 'wall'];
+  const weights = [0.55, 0.30, 0.15];
+  let kind = weightedPick(kinds, weights);
+
+  // Determine laneMask
+  let laneMask;
+  if (forceLane !== undefined) {
+    laneMask = forceLane === 0 ? 1 : 2;
+  } else {
+    const pb = pBoth(t);
+    const r = Math.random();
+    if (r < pb) {
+      laneMask = 3; // both
+      kind = 'wall'; // walls tend to be both-lane
+    } else {
+      // bias to opposite of player lane ~60%
+      const opposite = player.lane === 0 ? 1 : 0;
+      const chosenLane = Math.random() < 0.60 ? opposite : player.lane;
+      laneMask = chosenLane === 0 ? 1 : 2;
+      lastSpawnedLane = chosenLane;
+    }
+  }
+
+  const [w, h] = OB_SIZES[kind];
+  const visualLane = (laneMask === 3) ? 0 : (laneMask === 1 ? 0 : 1);
+  const y = BAND_Y - h / 2 + LANE_OFFSET[visualLane];
+
+  obstacles.push({
+    x: VW + 40,
+    y, w, h,
+    laneMask,
+    kind,
+    hue: laneHue(laneMask === 3 ? 2 : (laneMask === 1 ? 0 : 1)),
+    scored: false,
+    nearScored: false
+  });
+}
+
+function weightedPick(arr, weights) {
+  let r = Math.random();
+  for (let i = 0; i < arr.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return arr[i];
+  }
+  return arr[arr.length - 1];
+}
+
+// ── Particle helpers ──────────────────────────────
+function emitRing(x, y, hue, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n;
+    const spd = 55 + Math.random() * 80;
+    particles.push({
+      type: 'spark',
+      x, y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: 0.45 + Math.random() * 0.2,
+      maxLife: 0.65,
+      hue,
+      size: 2 + Math.random() * 2
+    });
+  }
+}
+
+function emitSparks(x, y, hue, n) {
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI * 0.5 + (Math.random() - 0.5) * Math.PI;
+    const spd = 30 + Math.random() * 60;
+    particles.push({
+      type: 'spark',
+      x, y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: 0.3 + Math.random() * 0.25,
+      maxLife: 0.55,
+      hue,
+      size: 1.5 + Math.random() * 2
+    });
+  }
+}
+
+function emitShards(x, y, hue, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 60 + Math.random() * 140;
+    particles.push({
+      type: 'shard',
+      x, y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: 0.6 + Math.random() * 0.3,
+      maxLife: 0.9,
+      hue,
+      size: 3 + Math.random() * 5,
+      rot: Math.random() * Math.PI * 2,
+      rotV: (Math.random() - 0.5) * 12
+    });
+  }
+}
+
+function emitPhaseRing(x, y, hue) {
+  particles.push({
+    type: 'ring',
+    x, y,
+    r: PLAYER_R,
+    maxR: PLAYER_R * 3.5,
+    life: 0.3,
+    maxLife: 0.3,
+    hue
+  });
+  emitSparks(x, y, hue, 8);
+}
+
+function emitSpeedLines(n, hue) {
+  for (let i = 0; i < n; i++) {
+    particles.push({
+      type: 'speedline',
+      x: VW + 10,
+      y: 80 + Math.random() * (VH - 160),
+      len: 60 + Math.random() * 120,
+      spd: 600 + Math.random() * 200,
+      life: 0.25 + Math.random() * 0.2,
+      maxLife: 0.45,
+      hue,
+      alpha: 0.25 + Math.random() * 0.3
+    });
+  }
+}
+
+// ── Collision helpers ─────────────────────────────
+function circleAABB(cx, cy, r, rx, ry, rw, rh) {
+  const nx = Math.max(rx, Math.min(cx, rx + rw));
+  const ny = Math.max(ry, Math.min(cy, ry + rh));
+  const dx = cx - nx;
+  const dy = cy - ny;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+// ── Main update ───────────────────────────────────
+let last = 0;
+
+function update(dt) {
+  tAlive += dt;
+  baseHue = (tAlive * 18) % 360;
+
+  // Cooldowns
+  player.phaseCd   = Math.max(0, player.phaseCd - dt);
+  player.nearLock  = Math.max(0, player.nearLock - dt);
+
+  // Process phase input
+  if (tapQueued) {
+    tapQueued = false;
+    if (player.phaseCd <= 0) {
+      const oldLane = player.lane;
+      player.lane = 1 - player.lane;
+      player.phaseCd = PHASE_COOLDOWN;
+      const targetY = BAND_Y + LANE_OFFSET[player.lane];
+      player.y = targetY;
+      shakeAmp = Math.max(shakeAmp, 2.5);
+      emitPhaseRing(player.x, player.y, laneHue(oldLane));
+    }
+  }
+
+  // Rush
+  const curSpeed = speed(tAlive) * (rushing ? 1.35 : 1.0);
+
+  if (rushing) {
+    rushTimer -= dt;
+    charge = Math.max(0, rushTimer / RUSH_DURATION);
+    if (rushTimer <= 0) {
+      rushing = false;
+      charge = 0;
+    }
+    score += 480 * dt;
+    // Speed lines
+    if (Math.random() < dt * 30) emitSpeedLines(3, baseHue);
+  } else {
+    charge = Math.max(0, charge - 0.04 * dt);
+    if (charge >= 1) {
+      rushing = true;
+      rushTimer = RUSH_DURATION;
+      charge = 1;
+    }
+  }
+
+  // Survival score
+  score += curSpeed * dt * 0.10;
+
+  // Trail
+  trail.unshift({ x: player.x, y: player.y });
+  if (trail.length > TRAIL_LEN) trail.pop();
+
+  // Spawn
+  spawnTimer -= dt;
+  if (staggerPending) {
+    staggerPending.delay -= dt;
+    if (staggerPending.delay <= 0) {
+      spawnObstacle(staggerPending.lane);
+      staggerPending = null;
+    }
+  }
+  if (spawnTimer <= 0) {
+    const si = spawnI(tAlive);
+    spawnTimer = si;
+
+    const useStagger = Math.random() < pStagger(tAlive);
+
+    if (tAlive < 10) {
+      // Early: alternate front/back
+      const lane = lastSpawnedLane === 0 ? 1 : 0;
+      spawnObstacle(lane);
+      lastSpawnedLane = lane;
+    } else if (useStagger) {
+      spawnObstacle();
+      const staggerLane = lastSpawnedLane === 0 ? 1 : 0;
+      staggerPending = { delay: 0.22, lane: staggerLane };
+    } else {
+      spawnObstacle();
+    }
+  }
+
+  // Update obstacles
+  const nt = nearT(tAlive);
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const ob = obstacles[i];
+    ob.x -= curSpeed * dt;
+
+    // Pass scoring
+    if (!ob.scored && ob.x + ob.w < player.x) {
+      ob.scored = true;
+      score += 25;
+    }
+
+    // Collision check
+    const applyToLane = (ob.laneMask === 3) ||
+                        (ob.laneMask === 1 && player.lane === 0) ||
+                        (ob.laneMask === 2 && player.lane === 1);
+
+    if (applyToLane) {
+      const dist = circleAABB(player.x, player.y, PLAYER_R, ob.x, ob.y, ob.w, ob.h);
+      if (dist < PLAYER_R) {
+        // Crash!
+        endGame();
+        return;
+      }
+      // Near miss
+      if (!ob.nearScored && player.nearLock <= 0 && dist > PLAYER_R && dist <= nt) {
+        ob.nearScored = true;
+        const bonus = Math.round((nt - dist) * 2.2);
+        score += bonus;
+        charge = Math.min(1, charge + 0.18);
+        player.nearLock = 0.15;
+        shakeAmp = Math.max(shakeAmp, 1.2);
+        // Emit sparks at closest point
+        const cpx = Math.max(ob.x, Math.min(player.x, ob.x + ob.w));
+        const cpy = Math.max(ob.y, Math.min(player.y, ob.y + ob.h));
+        emitSparks(cpx, cpy, ob.hue, 10);
+      }
+    }
+
+    if (ob.x + ob.w < -20) {
+      obstacles.splice(i, 1);
+    }
+  }
+
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    if (p.type === 'spark' || p.type === 'shard') {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 120 * dt; // gravity
+      if (p.type === 'shard' && p.rotV) p.rot += p.rotV * dt;
+    }
+    if (p.type === 'speedline') {
+      p.x -= p.spd * dt;
+    }
+    if (p.type === 'ring') {
+      const prog = 1 - p.life / p.maxLife;
+      p.r = PLAYER_R + (p.maxR - PLAYER_R) * prog;
+    }
+  }
+
+  // Screen shake decay
+  shakeAmp *= Math.pow(0.04, dt);
+  shakeX = (Math.random() * 2 - 1) * shakeAmp;
+  shakeY = (Math.random() * 2 - 1) * shakeAmp;
+}
+
+function endGame() {
+  shakeAmp = Math.max(shakeAmp, 10);
+  emitShards(player.x, player.y, laneHue(player.lane), 22);
+  const s = Math.floor(score);
+  if (s > bestScore) {
+    bestScore = s;
+    localStorage.setItem(HS_KEY, bestScore);
+  }
+  state = 'gameover';
+}
+
+// ── Draw helpers ──────────────────────────────────
+function drawBackground() {
+  // Dark gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, VH);
+  grad.addColorStop(0,   '#06000f');
+  grad.addColorStop(0.5, '#0a0018');
+  grad.addColorStop(1,   '#080012');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, VW, VH);
+
+  // Subtle grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 0.5;
+  const gridSpacing = 40;
+  for (let x = 0; x < VW; x += gridSpacing) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, VH); ctx.stroke();
+  }
+  for (let y = 0; y < VH; y += gridSpacing) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(VW, y); ctx.stroke();
+  }
+
+  // Lane indicator lines
+  const frontY = BAND_Y + LANE_OFFSET[0];
+  const backY  = BAND_Y + LANE_OFFSET[1];
+  ctx.strokeStyle = `hsla(${laneHue(0)},80%,50%,0.12)`;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([8, 16]);
+  ctx.beginPath(); ctx.moveTo(0, frontY); ctx.lineTo(VW, frontY); ctx.stroke();
+  ctx.strokeStyle = `hsla(${laneHue(1)},80%,50%,0.12)`;
+  ctx.beginPath(); ctx.moveTo(0, backY); ctx.lineTo(VW, backY); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = p.life / p.maxLife;
+    if (p.type === 'spark') {
+      ctx.fillStyle = `hsla(${p.hue},90%,70%,${alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.type === 'shard') {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = `hsla(${p.hue},90%,70%,${alpha * 0.85})`;
+      ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      ctx.restore();
+    } else if (p.type === 'ring') {
+      const a = (p.life / p.maxLife) * 0.7;
+      ctx.strokeStyle = `hsla(${p.hue},90%,70%,${a})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (p.type === 'speedline') {
+      const a = (p.life / p.maxLife) * p.alpha;
+      ctx.strokeStyle = `hsla(${p.hue},80%,65%,${a})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + p.len, p.y);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawObstacles() {
+  for (const ob of obstacles) {
+    const alpha = 0.85;
+    const col = `hsla(${ob.hue},90%,60%,${alpha})`;
+    const edgeCol = `hsla(${ob.hue},100%,80%,0.9)`;
+
+    if (ob.kind === 'frame') {
+      // Hollow frame
+      const bw = 4;
+      ctx.fillStyle = col;
+      ctx.fillRect(ob.x, ob.y, ob.w, bw);                          // top
+      ctx.fillRect(ob.x, ob.y + ob.h - bw, ob.w, bw);              // bottom
+      ctx.fillRect(ob.x, ob.y, bw, ob.h);                          // left
+      ctx.fillRect(ob.x + ob.w - bw, ob.y, bw, ob.h);              // right
+      // inner glow fill semi-transparent
+      ctx.fillStyle = `hsla(${ob.hue},90%,60%,0.10)`;
+      ctx.fillRect(ob.x + bw, ob.y + bw, ob.w - bw * 2, ob.h - bw * 2);
+    } else {
+      // Solid with edge highlight
+      ctx.fillStyle = `hsla(${ob.hue},85%,40%,0.70)`;
+      ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+      // Edge lines
+      ctx.fillStyle = edgeCol;
+      ctx.fillRect(ob.x, ob.y, ob.w, 2);
+      ctx.fillRect(ob.x, ob.y + ob.h - 2, ob.w, 2);
+      ctx.fillRect(ob.x, ob.y, 2, ob.h);
+      ctx.fillRect(ob.x + ob.w - 2, ob.y, 2, ob.h);
+    }
+
+    // Both-lane indicator: subtle checkerboard stripe
+    if (ob.laneMask === 3) {
+      ctx.fillStyle = `hsla(${ob.hue},70%,70%,0.12)`;
+      const stripeW = 8;
+      for (let sy = ob.y; sy < ob.y + ob.h; sy += stripeW * 2) {
+        ctx.fillRect(ob.x, sy, ob.w, stripeW);
+      }
+    }
+  }
+}
+
+function drawPlayer() {
+  // Trail silhouettes
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const t2 = trail[i];
+    const a = (1 - i / trail.length) * 0.18;
+    const r2 = PLAYER_R * (1 - i * 0.08);
+    ctx.fillStyle = `hsla(${laneHue(player.lane)},90%,65%,${a})`;
+    ctx.beginPath();
+    ctx.arc(t2.x, t2.y, r2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Main body
+  const h = laneHue(player.lane);
+  ctx.fillStyle = `hsl(${h},90%,65%)`;
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, PLAYER_R, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Highlight
+  ctx.fillStyle = `hsla(${h},100%,92%,0.6)`;
+  ctx.beginPath();
+  ctx.arc(player.x - PLAYER_R * 0.3, player.y - PLAYER_R * 0.3, PLAYER_R * 0.38, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rush glow ring
+  if (rushing) {
+    const pulseA = 0.35 + 0.25 * Math.sin(tAlive * 14);
+    ctx.strokeStyle = `hsla(${h},100%,80%,${pulseA})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, PLAYER_R + 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function drawHUD() {
+  // Score
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = 'bold 28px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(Math.floor(score).toString(), 16, 44);
+
+  // Best
+  ctx.fillStyle = 'rgba(255,255,255,0.38)';
+  ctx.font = '13px monospace';
+  ctx.fillText('BEST ' + bestScore, 16, 62);
+
+  // Lane indicator
+  const laneLabel = player.lane === 0 ? 'FRONT' : 'BACK';
+  const laneH = laneHue(player.lane);
+  ctx.fillStyle = `hsla(${laneH},90%,70%,0.85)`;
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(laneLabel, VW - 16, 44);
+
+  // Charge bar
+  const barW = 90, barH = 8;
+  const barX = VW - 16 - barW, barY = 52;
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.fillRect(barX, barY, barW, barH);
+
+  if (rushing) {
+    // Pulsing bar during rush
+    const pulseA = 0.8 + 0.2 * Math.sin(tAlive * 16);
+    ctx.fillStyle = `hsla(${(baseHue + 60) % 360},100%,70%,${pulseA})`;
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = `rgba(255,255,255,0.85)`;
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('RUSH!', VW - 16, barY - 3);
+  } else {
+    const fillW = barW * charge;
+    if (fillW > 0) {
+      const cGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      cGrad.addColorStop(0, `hsla(${laneHue(0)},90%,65%,0.9)`);
+      cGrad.addColorStop(1, `hsla(${laneHue(1)},90%,65%,0.9)`);
+      ctx.fillStyle = cGrad;
+      ctx.fillRect(barX, barY, fillW, barH);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.font = '9px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('CHARGE', VW - 16, barY - 3);
+  }
+
+  // Tint overlay during rush
+  if (rushing) {
+    const rushA = 0.06 + 0.04 * Math.sin(tAlive * 10);
+    ctx.fillStyle = `hsla(${(baseHue + 60) % 360},80%,50%,${rushA})`;
+    ctx.fillRect(0, 0, VW, VH);
+  }
+}
+
+function drawStartScreen() {
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, VW, VH);
+
+  const cy = VH * 0.38;
+
+  // Title
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 40px monospace';
+  const titleGrad = ctx.createLinearGradient(VW * 0.1, 0, VW * 0.9, 0);
+  titleGrad.addColorStop(0, `hsl(${laneHue(0)},90%,70%)`);
+  titleGrad.addColorStop(1, `hsl(${laneHue(1)},90%,70%)`);
+  ctx.fillStyle = titleGrad;
+  ctx.fillText('GLOW', VW / 2, cy - 16);
+  ctx.fillText('GLIDER', VW / 2, cy + 28);
+
+  ctx.font = '13px monospace';
+  ctx.fillStyle = `hsla(${(baseHue + 60) % 360},80%,70%,0.9)`;
+  ctx.fillText('NEON PHASE RUSH', VW / 2, cy + 54);
+
+  // Best
+  if (bestScore > 0) {
+    ctx.font = '14px monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillText('BEST  ' + bestScore, VW / 2, cy + 84);
+  }
+
+  // How to
+  ctx.font = '13px monospace';
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillText('Tap to phase between lanes', VW / 2, VH * 0.62);
+  ctx.fillText('Dodge obstacles · collect near-misses', VW / 2, VH * 0.62 + 22);
+
+  // Tap to start (pulsing)
+  const pulse = 0.6 + 0.4 * Math.sin(Date.now() / 400);
+  ctx.font = 'bold 18px monospace';
+  ctx.fillStyle = `rgba(255,255,255,${pulse})`;
+  ctx.fillText('TAP TO START', VW / 2, VH * 0.78);
+}
+
+function drawGameoverScreen() {
+  ctx.fillStyle = 'rgba(0,0,0,0.72)';
+  ctx.fillRect(0, 0, VW, VH);
+
+  const cy = VH * 0.36;
+  ctx.textAlign = 'center';
+
+  ctx.font = 'bold 36px monospace';
+  ctx.fillStyle = `hsl(${laneHue(0)},90%,70%)`;
+  ctx.fillText('GAME OVER', VW / 2, cy);
+
+  const s = Math.floor(score);
+  ctx.font = 'bold 48px monospace';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(s.toString(), VW / 2, cy + 60);
+
+  if (s >= bestScore && s > 0) {
+    ctx.font = 'bold 14px monospace';
+    ctx.fillStyle = `hsl(${(baseHue + 60) % 360},100%,70%)`;
+    ctx.fillText('NEW BEST!', VW / 2, cy + 86);
+  } else {
+    ctx.font = '13px monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillText('BEST  ' + bestScore, VW / 2, cy + 86);
+  }
+
+  const pulse = 0.6 + 0.4 * Math.sin(Date.now() / 400);
+  ctx.font = 'bold 18px monospace';
+  ctx.fillStyle = `rgba(255,255,255,${pulse})`;
+  ctx.fillText('TAP TO RETRY', VW / 2, VH * 0.72);
+}
+
+// ── Main loop ─────────────────────────────────────
+function loop(ts) {
+  requestAnimationFrame(loop);
+
+  const dt = Math.min((ts - last) / 1000, 0.05);
+  last = ts;
+
+  // Update baseHue for start/gameover screens too
+  if (state !== 'playing') {
+    baseHue = (baseHue + 18 * dt) % 360;
+  }
+
+  // State machine for input
+  if (tapQueued) {
+    if (state === 'start') {
+      tapQueued = false;
+      startGame();
+      return;
+    }
+    if (state === 'gameover') {
+      tapQueued = false;
+      startGame();
+      return;
+    }
+  }
+
+  if (state === 'playing') {
+    update(dt);
+  }
+
+  // ── RENDER ──
+  ctx.save();
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, 0, 0);
+  ctx.translate(shakeX, shakeY);
+
+  drawBackground();
+
+  if (state === 'playing' || state === 'gameover') {
+    drawParticles();
+    drawObstacles();
+    drawPlayer();
+    drawHUD();
+  }
+
+  if (state === 'start')    drawStartScreen();
+  if (state === 'gameover') drawGameoverScreen();
+
+  ctx.restore();
+}
+
+// ── Boot ──────────────────────────────────────────
+resize();
+window.addEventListener('resize', resize);
+
+// Kick off loop
+requestAnimationFrame(ts => {
+  last = ts;
+  requestAnimationFrame(loop);
+});
+
+})();
+</script>
+</body>
+</html>
